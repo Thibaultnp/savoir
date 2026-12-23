@@ -1,0 +1,309 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile of a Savoir user without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "requestedRole": { "type": "string", "enum": ["student", "teacher"] },
+        "accountStatus": { "type": "string", "enum": ["approved", "pending", "suspended"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "accountStatus", "createdAt"]
+    },
+    "UserContact": {
+      "title": "UserContact",
+      "description": "Private PII contact document isolated per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private sensitive registration profile readable only by owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "age": { "type": "number" },
+        "city": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "isEmployed": { "type": "boolean" },
+        "profession": { "type": "string", "maxLength": 100 },
+        "maritalStatus": { "type": "string", "maxLength": 40 },
+        "skillLevel": { "type": "string", "enum": ["Débutant", "Intermédiaire", "Avancé"] },
+        "preferredDomains": { "type": "array" },
+        "locationConsent": { "type": "boolean" },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "profileCompleted": { "type": "boolean" },
+        "consentAcceptedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "city", "district", "skillLevel", "profileCompleted", "updatedAt"]
+    },
+    "ClassGroup": {
+      "title": "ClassGroup",
+      "description": "Real teacher or student-organized class/study group with access code.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 800 },
+        "domain": { "type": "string", "enum": ["Informatique", "Mathématiques", "Physique"] },
+        "itSection": { "type": "string", "enum": ["Pentesting", "Programmation", "Hacking éthique", "Autres"] },
+        "skillLevel": { "type": "string", "enum": ["Débutant", "Intermédiaire", "Avancé"] },
+        "format": { "type": "string", "enum": ["video", "audio"] },
+        "accessCode": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "creatorRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "scheduledIso": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["scheduled", "live", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "domain", "skillLevel", "format", "accessCode", "creatorId", "creatorName", "creatorRole", "status", "createdAt", "updatedAt"]
+    },
+    "ClassMember": {
+      "title": "ClassMember",
+      "description": "Membership record for a user who joined a class via access code.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "joinedAt"]
+    },
+    "AccessCodeLookup": {
+      "title": "AccessCodeLookup",
+      "description": "Direct get lookup mapping an invite access code to a classId.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 20 },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "creatorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "classId", "title", "creatorId", "createdAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Scheduled real course authored by a teacher or student organizer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "domain": { "type": "string", "enum": ["Informatique", "Mathématiques", "Physique"] },
+        "itSection": { "type": "string", "enum": ["Pentesting", "Programmation", "Hacking éthique", "Autres"] },
+        "skillLevel": { "type": "string", "enum": ["Débutant", "Intermédiaire", "Avancé"] },
+        "sessionFormat": { "type": "string", "enum": ["video", "audio"] },
+        "scheduledIso": { "type": "string", "maxLength": 40 },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "status": { "type": "string", "enum": ["scheduled", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "title", "description", "domain", "skillLevel", "sessionFormat", "scheduledIso", "authorId", "authorName", "authorRole", "status", "createdAt", "updatedAt"]
+    },
+    "CourseLesson": {
+      "title": "CourseLesson",
+      "description": "Lesson content under a course (text, formula, code, link).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "content": { "type": "string", "maxLength": 6000 },
+        "formulaLatex": { "type": "string", "maxLength": 500 },
+        "codeLanguage": { "type": "string", "maxLength": 32 },
+        "codeContent": { "type": "string", "maxLength": 4000 },
+        "resourceUrl": { "type": "string", "maxLength": 500 },
+        "durationMinutes": { "type": "number" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "content", "durationMinutes", "authorId", "createdAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Real homework or timed exam created by a teacher for a class.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "instructions": { "type": "string", "maxLength": 3000 },
+        "kind": { "type": "string", "enum": ["homework", "exam"] },
+        "dueIso": { "type": "string", "maxLength": 40 },
+        "durationMinutes": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "questionsJson": { "type": "string", "maxLength": 12000 },
+        "allowSelfCorrection": { "type": "boolean" },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "title", "instructions", "kind", "dueIso", "durationMinutes", "maxScore", "questionsJson", "allowSelfCorrection", "teacherId", "teacherName", "status", "createdAt", "updatedAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student homework/exam submission with optional self-correction and teacher grade.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "content": { "type": "string", "maxLength": 8000 },
+        "answersJson": { "type": "string", "maxLength": 8000 },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["submitted", "self_corrected", "needs_revision", "graded"] },
+        "selfGradeOver20": { "type": "number" },
+        "selfCorrectionNotes": { "type": "string", "maxLength": 3000 },
+        "gradeOver20": { "type": "number" },
+        "teacherFeedback": { "type": "string", "maxLength": 3000 },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "assignmentId", "classId", "studentId", "studentName", "content", "status", "createdAt", "updatedAt"]
+    },
+    "GradeClaim": {
+      "title": "GradeClaim",
+      "description": "Grade appeal / claim raised by a student and handled by teacher/admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submissionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentTitle": { "type": "string", "maxLength": 140 },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "maxLength": 80 },
+        "currentGradeOver20": { "type": "number" },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "teacherResponse": { "type": "string", "maxLength": 2000 },
+        "reviewedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "submissionId", "assignmentId", "assignmentTitle", "classId", "studentId", "studentName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Teacher announcement requiring Admin approval before publication.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classTitle": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 5, "maxLength": 3000 },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 600 },
+        "reviewedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "authorId", "authorName", "authorRole", "status", "createdAt", "updatedAt"]
+    },
+    "AgendaEvent": {
+      "title": "AgendaEvent",
+      "description": "Scheduled class, exam, homework, TP, atelier, revision, or conference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["course", "exam", "homework", "tp", "atelier", "revision", "conference"] },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "classId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startIso": { "type": "string", "maxLength": 40 },
+        "endIso": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "subject", "startIso", "endIso", "description", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Public role and status profile."
+    },
+    "/users/{userId}/private/contact": {
+      "schema": { "$ref": "UserContact" },
+      "description": "Private email readable only by owner or admin."
+    },
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "UserPrivateProfile" },
+      "description": "Private registration PII readable only by owner or admin."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "ClassGroup" },
+      "description": "Teacher or student-organized classes with unique access codes."
+    },
+    "/classes/{classId}/members/{memberUid}": {
+      "schema": { "$ref": "ClassMember" },
+      "description": "Users who joined a class via access code."
+    },
+    "/accessCodes/{code}": {
+      "schema": { "$ref": "AccessCodeLookup" },
+      "description": "Direct lookup from access code to classId (get only)."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "Course" },
+      "description": "Scheduled courses tied to classes."
+    },
+    "/courses/{courseId}/lessons/{lessonId}": {
+      "schema": { "$ref": "CourseLesson" },
+      "description": "Structured lesson content inside a course."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "Assignment" },
+      "description": "Homework and timed exams created by teachers."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "Submission" },
+      "description": "Student submissions supporting self-correction and teacher grading."
+    },
+    "/claims/{claimId}": {
+      "schema": { "$ref": "GradeClaim" },
+      "description": "Grade appeal claims submitted by students."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "Announcement" },
+      "description": "Teacher announcements requiring admin approval."
+    },
+    "/agendaEvents/{eventId}": {
+      "schema": { "$ref": "AgendaEvent" },
+      "description": "Shared academic schedule managed by admin and teachers."
+    }
+  }
+}

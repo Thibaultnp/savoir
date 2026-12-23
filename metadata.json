@@ -1,0 +1,6 @@
+{
+  "name": "Atelier Cours",
+  "description": "Plateforme de cours en ligne avec visioconférence, tableau blanc collaboratif, devoirs en live, cours interactifs, remise d'exercices et correction par l'enseignant.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

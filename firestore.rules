@@ -1,0 +1,778 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'paulgoliath79@gmail.com';
+    }
+
+    function isBootstrappedTeacher() {
+      return isAdmin() || (isVerifiedUser() && request.auth.token.email == 'tiboperso08@gmail.com');
+    }
+
+    function isTeacher() {
+      return isBootstrappedTeacher() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['teacher', 'admin']
+      );
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role is string && data.role in ['student', 'teacher', 'admin'] &&
+        (!('requestedRole' in data) || (data.requestedRole is string && data.requestedRole in ['student', 'teacher'])) &&
+        data.accountStatus is string && data.accountStatus in ['approved', 'pending', 'suspended'] &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserContact(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        (!('age' in data) || (data.age is number && data.age >= 10 && data.age <= 120)) &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+        data.district is string && data.district.size() >= 1 && data.district.size() <= 80 &&
+        (!('isEmployed' in data) || data.isEmployed is bool) &&
+        (!('profession' in data) || (data.profession is string && data.profession.size() <= 100)) &&
+        (!('maritalStatus' in data) || (data.maritalStatus is string && data.maritalStatus.size() <= 40)) &&
+        data.skillLevel is string && data.skillLevel in ['Débutant', 'Intermédiaire', 'Avancé'] &&
+        (!('preferredDomains' in data) || (data.preferredDomains is list && data.preferredDomains.size() <= 3 && (data.preferredDomains.size() == 0 || data.preferredDomains[0] is string))) &&
+        (!('locationConsent' in data) || data.locationConsent is bool) &&
+        (!('locationLat' in data) || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90)) &&
+        (!('locationLng' in data) || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180)) &&
+        (!('consentAcceptedAt' in data) || (data.consentAcceptedAt is string && data.consentAcceptedAt.size() <= 40)) &&
+        data.profileCompleted is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassGroup(data) {
+      return data.id is string && isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 800)) &&
+        data.domain is string && data.domain in ['Informatique', 'Mathématiques', 'Physique'] &&
+        (!('itSection' in data) || (data.itSection is string && data.itSection in ['Pentesting', 'Programmation', 'Hacking éthique', 'Autres'])) &&
+        data.skillLevel is string && data.skillLevel in ['Débutant', 'Intermédiaire', 'Avancé'] &&
+        data.format is string && data.format in ['video', 'audio'] &&
+        data.accessCode is string && data.accessCode.size() >= 4 && data.accessCode.size() <= 20 &&
+        (!('meetUrl' in data) || (data.meetUrl is string && data.meetUrl.size() <= 200 && (data.meetUrl == '' || data.meetUrl.matches('^https://meet\\.google\\.com/.*$')))) &&
+        data.creatorId is string && isValidId(data.creatorId) &&
+        data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+        data.creatorRole is string && data.creatorRole in ['student', 'teacher', 'admin'] &&
+        (!('scheduledIso' in data) || (data.scheduledIso is string && data.scheduledIso.size() <= 40)) &&
+        data.status is string && data.status in ['scheduled', 'live', 'closed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassMember(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role is string && data.role in ['student', 'teacher', 'admin'] &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidAccessCode(data) {
+      return data.code is string && isValidId(data.code) && data.code.size() >= 4 && data.code.size() <= 20 &&
+        data.classId is string && isValidId(data.classId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.creatorId is string && isValidId(data.creatorId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCourse(data) {
+      return data.id is string && isValidId(data.id) &&
+        data.classId is string && isValidId(data.classId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 1200 &&
+        data.domain is string && data.domain in ['Informatique', 'Mathématiques', 'Physique'] &&
+        (!('itSection' in data) || (data.itSection is string && data.itSection in ['Pentesting', 'Programmation', 'Hacking éthique', 'Autres'])) &&
+        data.skillLevel is string && data.skillLevel in ['Débutant', 'Intermédiaire', 'Avancé'] &&
+        data.sessionFormat is string && data.sessionFormat in ['video', 'audio'] &&
+        data.scheduledIso is string && data.scheduledIso.size() <= 40 &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.authorRole is string && data.authorRole in ['student', 'teacher', 'admin'] &&
+        data.status is string && data.status in ['scheduled', 'completed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLesson(data) {
+      return data.id is string && isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.content is string && data.content.size() <= 6000 &&
+        (!('formulaLatex' in data) || (data.formulaLatex is string && data.formulaLatex.size() <= 500)) &&
+        (!('codeLanguage' in data) || (data.codeLanguage is string && data.codeLanguage.size() <= 32)) &&
+        (!('codeContent' in data) || (data.codeContent is string && data.codeContent.size() <= 4000)) &&
+        (!('resourceUrl' in data) || (data.resourceUrl is string && data.resourceUrl.size() <= 500)) &&
+        data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 600 &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAssignment(data) {
+      return data.id is string && isValidId(data.id) &&
+        data.classId is string && isValidId(data.classId) &&
+        (!('courseId' in data) || (data.courseId is string && data.courseId.size() <= 128)) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.instructions is string && data.instructions.size() <= 3000 &&
+        data.kind is string && data.kind in ['homework', 'exam'] &&
+        data.dueIso is string && data.dueIso.size() <= 40 &&
+        data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 360 &&
+        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 100 &&
+        data.questionsJson is string && data.questionsJson.size() <= 12000 &&
+        data.allowSelfCorrection is bool &&
+        data.teacherId is string && isValidId(data.teacherId) &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+        data.status is string && data.status in ['open', 'closed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.id is string && isValidId(data.id) &&
+        data.assignmentId is string && isValidId(data.assignmentId) &&
+        data.classId is string && isValidId(data.classId) &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.content is string && data.content.size() <= 8000 &&
+        (!('answersJson' in data) || (data.answersJson is string && data.answersJson.size() <= 8000)) &&
+        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 500)) &&
+        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
+        data.status is string && data.status in ['submitted', 'self_corrected', 'needs_revision', 'graded'] &&
+        (!('selfGradeOver20' in data) || (data.selfGradeOver20 is number && data.selfGradeOver20 >= 0 && data.selfGradeOver20 <= 20)) &&
+        (!('selfCorrectionNotes' in data) || (data.selfCorrectionNotes is string && data.selfCorrectionNotes.size() <= 3000)) &&
+        (!('gradeOver20' in data) || (data.gradeOver20 is number && data.gradeOver20 >= 0 && data.gradeOver20 <= 20)) &&
+        (!('teacherFeedback' in data) || (data.teacherFeedback is string && data.teacherFeedback.size() <= 3000)) &&
+        (!('teacherId' in data) || (data.teacherId is string && isValidId(data.teacherId))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClaim(data) {
+      return data.id is string && isValidId(data.id) &&
+        data.submissionId is string && isValidId(data.submissionId) &&
+        data.assignmentId is string && isValidId(data.assignmentId) &&
+        data.assignmentTitle is string && data.assignmentTitle.size() <= 140 &&
+        data.classId is string && isValidId(data.classId) &&
+        data.studentId is string && isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        (!('currentGradeOver20' in data) || (data.currentGradeOver20 is number && data.currentGradeOver20 >= 0 && data.currentGradeOver20 <= 20)) &&
+        data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 2000 &&
+        data.status is string && data.status in ['pending', 'accepted', 'rejected'] &&
+        (!('teacherResponse' in data) || (data.teacherResponse is string && data.teacherResponse.size() <= 2000)) &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.id is string && isValidId(data.id) &&
+        (!('classId' in data) || (data.classId is string && data.classId.size() <= 128)) &&
+        (!('classTitle' in data) || (data.classTitle is string && data.classTitle.size() <= 120)) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.body is string && data.body.size() >= 5 && data.body.size() <= 3000 &&
+        data.authorId is string && isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.authorRole is string && data.authorRole in ['student', 'teacher', 'admin'] &&
+        data.status is string && data.status in ['pending', 'approved', 'rejected'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 600)) &&
+        (!('reviewedBy' in data) || (data.reviewedBy is string && isValidId(data.reviewedBy))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAgendaEvent(data) {
+      return data.id is string && isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.category is string && data.category in ['course', 'exam', 'homework', 'tp', 'atelier', 'revision', 'conference'] &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 60 &&
+        (!('classId' in data) || (data.classId is string && data.classId.size() <= 128)) &&
+        data.startIso is string && data.startIso.size() >= 8 && data.startIso.size() <= 40 &&
+        data.endIso is string && data.endIso.size() >= 8 && data.endIso.size() <= 40 &&
+        data.description is string && data.description.size() <= 800 &&
+        data.createdBy is string && isValidId(data.createdBy) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Users public profiles (no PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isTeacher());
+      allow list: if isTeacher() && resource.data.uid is string;
+
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().keys().hasAll(['uid', 'displayName', 'role', 'accountStatus', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'role', 'requestedRole', 'accountStatus', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          (incoming().role == 'student' && incoming().accountStatus == 'approved') ||
+          (incoming().role == 'teacher' && isBootstrappedTeacher() && incoming().accountStatus == 'approved') ||
+          (incoming().role == 'admin' && isAdmin() && incoming().accountStatus == 'approved')
+        );
+
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'requestedRole', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'accountStatus', 'displayName', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+
+      // Owner-private personal lesson notes
+      match /notes/{courseId} {
+        allow get: if isValidId(userId) && isValidId(courseId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create, update: if isValidId(userId) &&
+          isValidId(courseId) &&
+          isVerifiedUser() &&
+          isOwner(userId) &&
+          incoming().courseId == courseId &&
+          incoming().content is string && incoming().content.size() <= 8000 &&
+          incoming().updatedAt == request.time &&
+          incoming().keys().hasAll(['courseId', 'content', 'updatedAt']) &&
+          incoming().keys().hasOnly(['courseId', 'content', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(courseId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      }
+
+      // Isolated PII subcollection (readable ONLY by owner or admin)
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId in ['contact', 'profile'] && (isOwner(userId) || isAdmin());
+        allow list: if false;
+
+        allow create: if isValidId(userId) &&
+          isVerifiedUser() &&
+          isOwner(userId) &&
+          (
+            (docId == 'contact' &&
+              isValidUserContact(incoming()) &&
+              incoming().keys().hasAll(['uid', 'email', 'updatedAt']) &&
+              incoming().keys().hasOnly(['uid', 'email', 'updatedAt']) &&
+              incoming().uid == request.auth.uid &&
+              incoming().updatedAt == request.time) ||
+            (docId == 'profile' &&
+              isValidUserPrivateProfile(incoming()) &&
+              incoming().keys().hasAll(['uid', 'city', 'district', 'skillLevel', 'profileCompleted', 'updatedAt']) &&
+              incoming().keys().hasOnly(['uid', 'age', 'city', 'district', 'isEmployed', 'profession', 'maritalStatus', 'skillLevel', 'preferredDomains', 'locationConsent', 'locationLat', 'locationLng', 'consentAcceptedAt', 'profileCompleted', 'updatedAt']) &&
+              incoming().uid == request.auth.uid &&
+              incoming().updatedAt == request.time)
+          );
+
+        allow update: if isValidId(userId) &&
+          isVerifiedUser() &&
+          isOwner(userId) &&
+          (
+            (docId == 'contact' &&
+              isValidUserContact(incoming()) &&
+              incoming().uid == existing().uid &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])) ||
+            (docId == 'profile' &&
+              isValidUserPrivateProfile(incoming()) &&
+              incoming().uid == existing().uid &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['age', 'city', 'district', 'isEmployed', 'profession', 'maritalStatus', 'skillLevel', 'preferredDomains', 'locationConsent', 'locationLat', 'locationLng', 'consentAcceptedAt', 'profileCompleted', 'updatedAt']))
+          );
+
+        allow delete: if isValidId(userId) && isValidId(docId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Classes & peer study groups (teachers AND students can create classes!)
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.creatorId is string;
+
+      allow create: if isValidId(classId) &&
+        isVerifiedUser() &&
+        isValidClassGroup(incoming()) &&
+        incoming().keys().hasAll(['id', 'title', 'domain', 'skillLevel', 'format', 'accessCode', 'creatorId', 'creatorName', 'creatorRole', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'title', 'description', 'domain', 'itSection', 'skillLevel', 'format', 'accessCode', 'meetUrl', 'creatorId', 'creatorName', 'creatorRole', 'scheduledIso', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().id == classId &&
+        incoming().creatorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(classId) &&
+        isVerifiedUser() &&
+        isValidClassGroup(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().creatorId == existing().creatorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().creatorId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'domain', 'itSection', 'skillLevel', 'format', 'meetUrl', 'scheduledIso', 'status', 'updatedAt']);
+
+      allow delete: if isValidId(classId) && isVerifiedUser() && (existing().creatorId == request.auth.uid || isAdmin());
+
+      match /members/{memberUid} {
+        allow get: if isValidId(classId) && isValidId(memberUid) && isSignedIn();
+        allow list: if isValidId(classId) && isSignedIn() && resource.data.uid is string;
+
+        allow create: if isValidId(classId) &&
+          isValidId(memberUid) &&
+          isVerifiedUser() &&
+          isOwner(memberUid) &&
+          isValidClassMember(incoming()) &&
+          incoming().keys().hasAll(['uid', 'displayName', 'role', 'joinedAt']) &&
+          incoming().keys().hasOnly(['uid', 'displayName', 'role', 'joinedAt']) &&
+          incoming().uid == request.auth.uid &&
+          incoming().joinedAt == request.time &&
+          exists(/databases/$(database)/documents/classes/$(classId));
+
+        allow update: if false;
+
+        allow delete: if isValidId(classId) &&
+          isValidId(memberUid) &&
+          isVerifiedUser() &&
+          (isOwner(memberUid) || get(/databases/$(database)/documents/classes/$(classId)).data.creatorId == request.auth.uid || isAdmin());
+      }
+
+      // Persistent live chat messages with moderation
+      match /messages/{messageId} {
+        allow get: if isValidId(classId) && isValidId(messageId) && isSignedIn();
+        allow list: if isValidId(classId) && isSignedIn() && resource.data.senderId is string;
+
+        allow create: if isValidId(classId) &&
+          isValidId(messageId) &&
+          isVerifiedUser() &&
+          incoming().id == messageId &&
+          incoming().classId == classId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 80 &&
+          incoming().senderRole is string && incoming().senderRole in ['student', 'teacher', 'admin'] &&
+          incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 1000 &&
+          incoming().sentAt == request.time &&
+          incoming().keys().hasAll(['id', 'classId', 'senderId', 'senderName', 'senderRole', 'text', 'sentAt']) &&
+          incoming().keys().hasOnly(['id', 'classId', 'senderId', 'senderName', 'senderRole', 'text', 'sentAt']);
+
+        allow update: if false;
+
+        allow delete: if isValidId(classId) &&
+          isValidId(messageId) &&
+          isVerifiedUser() &&
+          (existing().senderId == request.auth.uid || isTeacher() || isAdmin());
+      }
+
+      // Automatic live session attendance records
+      match /attendance/{recordId} {
+        allow get: if isValidId(classId) && isValidId(recordId) && isSignedIn() && (existing().uid == request.auth.uid || isTeacher());
+        allow list: if isValidId(classId) && isSignedIn() && (resource.data.uid == request.auth.uid || isTeacher());
+
+        allow create: if isValidId(classId) &&
+          isValidId(recordId) &&
+          isVerifiedUser() &&
+          incoming().id == recordId &&
+          incoming().classId == classId &&
+          incoming().uid == request.auth.uid &&
+          incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80 &&
+          incoming().role is string && incoming().role in ['student', 'teacher', 'admin'] &&
+          incoming().format is string && incoming().format in ['video', 'audio'] &&
+          incoming().joinedAt == request.time &&
+          incoming().keys().hasAll(['id', 'classId', 'uid', 'displayName', 'role', 'format', 'joinedAt']) &&
+          incoming().keys().hasOnly(['id', 'classId', 'uid', 'displayName', 'role', 'format', 'joinedAt']);
+
+        allow update: if false;
+        allow delete: if isValidId(classId) && isValidId(recordId) && isVerifiedUser() && isAdmin();
+      }
+    }
+
+    // Access code direct lookup (get only — no list enumeration)
+    match /accessCodes/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isValidId(code) &&
+        isVerifiedUser() &&
+        isValidAccessCode(incoming()) &&
+        incoming().keys().hasAll(['code', 'classId', 'title', 'creatorId', 'createdAt']) &&
+        incoming().keys().hasOnly(['code', 'classId', 'title', 'creatorId', 'createdAt']) &&
+        incoming().code == code &&
+        incoming().creatorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(code) && isVerifiedUser() && (existing().creatorId == request.auth.uid || isAdmin());
+    }
+
+    // Courses & structured lessons (teachers AND students organizing peer courses)
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.authorId is string;
+
+      allow create: if isValidId(courseId) &&
+        isVerifiedUser() &&
+        isValidCourse(incoming()) &&
+        incoming().keys().hasAll(['id', 'classId', 'title', 'description', 'domain', 'skillLevel', 'sessionFormat', 'scheduledIso', 'authorId', 'authorName', 'authorRole', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'classId', 'title', 'description', 'domain', 'itSection', 'skillLevel', 'sessionFormat', 'scheduledIso', 'authorId', 'authorName', 'authorRole', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().id == courseId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(courseId) &&
+        isVerifiedUser() &&
+        isValidCourse(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().authorId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'domain', 'itSection', 'skillLevel', 'sessionFormat', 'scheduledIso', 'status', 'updatedAt']);
+
+      allow delete: if isValidId(courseId) && isVerifiedUser() && (existing().authorId == request.auth.uid || isAdmin());
+
+      match /lessons/{lessonId} {
+        allow get: if isValidId(courseId) && isValidId(lessonId) && isSignedIn();
+        allow list: if isValidId(courseId) && isSignedIn() && resource.data.authorId is string;
+
+        allow create: if isValidId(courseId) &&
+          isValidId(lessonId) &&
+          isVerifiedUser() &&
+          isValidLesson(incoming()) &&
+          incoming().keys().hasAll(['id', 'title', 'content', 'durationMinutes', 'authorId', 'createdAt']) &&
+          incoming().keys().hasOnly(['id', 'title', 'content', 'formulaLatex', 'codeLanguage', 'codeContent', 'resourceUrl', 'durationMinutes', 'authorId', 'createdAt']) &&
+          incoming().id == lessonId &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (get(/databases/$(database)/documents/courses/$(courseId)).data.authorId == request.auth.uid || isAdmin());
+
+        allow update: if false;
+
+        allow delete: if isValidId(courseId) &&
+          isValidId(lessonId) &&
+          isVerifiedUser() &&
+          (existing().authorId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Assignments & exams ("composer")
+    match /assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.status in ['open', 'closed'];
+
+      allow create: if isValidId(assignmentId) &&
+        isVerifiedUser() &&
+        isTeacher() &&
+        isValidAssignment(incoming()) &&
+        incoming().keys().hasAll(['id', 'classId', 'title', 'instructions', 'kind', 'dueIso', 'durationMinutes', 'maxScore', 'questionsJson', 'allowSelfCorrection', 'teacherId', 'teacherName', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'classId', 'courseId', 'title', 'instructions', 'kind', 'dueIso', 'durationMinutes', 'maxScore', 'questionsJson', 'allowSelfCorrection', 'teacherId', 'teacherName', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().id == assignmentId &&
+        incoming().teacherId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(assignmentId) &&
+        isVerifiedUser() &&
+        isTeacher() &&
+        (existing().teacherId == request.auth.uid || isAdmin()) &&
+        isValidAssignment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'dueIso', 'durationMinutes', 'maxScore', 'questionsJson', 'allowSelfCorrection', 'status', 'updatedAt']);
+
+      allow delete: if isValidId(assignmentId) && isVerifiedUser() && (existing().teacherId == request.auth.uid || isAdmin());
+
+      // Official assignment answer key ("corrigé") — teachers manage draft/published; students read ONLY if published
+      match /solutions/{solutionId} {
+        allow get: if isValidId(assignmentId) &&
+          solutionId == 'official' &&
+          isSignedIn() &&
+          (isTeacher() || existing().published == true);
+        allow list: if false;
+
+        allow create, update: if isValidId(assignmentId) &&
+          solutionId == 'official' &&
+          isVerifiedUser() &&
+          isTeacher() &&
+          incoming().assignmentId == assignmentId &&
+          incoming().text is string && incoming().text.size() <= 8000 &&
+          (!('attachmentUrl' in incoming()) || (incoming().attachmentUrl is string && incoming().attachmentUrl.size() <= 500)) &&
+          (!('attachmentName' in incoming()) || (incoming().attachmentName is string && incoming().attachmentName.size() <= 160)) &&
+          incoming().published is bool &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedByName is string && incoming().updatedByName.size() >= 1 && incoming().updatedByName.size() <= 80 &&
+          incoming().updatedAt == request.time &&
+          incoming().keys().hasAll(['assignmentId', 'text', 'published', 'updatedBy', 'updatedByName', 'updatedAt']) &&
+          incoming().keys().hasOnly(['assignmentId', 'text', 'attachmentUrl', 'attachmentName', 'published', 'updatedBy', 'updatedByName', 'updatedAt']);
+
+        allow delete: if isValidId(assignmentId) && solutionId == 'official' && isVerifiedUser() && isTeacher();
+      }
+    }
+
+    // Student submissions (with self-correction & teacher grading)
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && (existing().studentId == request.auth.uid || isTeacher());
+      allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isTeacher());
+
+      allow create: if isValidId(submissionId) &&
+        isVerifiedUser() &&
+        isValidSubmission(incoming()) &&
+        incoming().keys().hasAll(['id', 'assignmentId', 'classId', 'studentId', 'studentName', 'content', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'assignmentId', 'classId', 'studentId', 'studentName', 'content', 'answersJson', 'attachmentUrl', 'attachmentName', 'status', 'selfGradeOver20', 'selfCorrectionNotes', 'createdAt', 'updatedAt']) &&
+        incoming().id == submissionId &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status in ['submitted', 'self_corrected'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(submissionId) &&
+        isVerifiedUser() &&
+        isValidSubmission(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().classId == existing().classId &&
+        incoming().studentId == existing().studentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isTeacher() &&
+            incoming().teacherId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'gradeOver20', 'teacherFeedback', 'teacherId', 'updatedAt'])) ||
+          (existing().studentId == request.auth.uid &&
+            existing().status != 'graded' &&
+            incoming().status in ['submitted', 'self_corrected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['content', 'answersJson', 'attachmentUrl', 'attachmentName', 'selfGradeOver20', 'selfCorrectionNotes', 'status', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(submissionId) && isVerifiedUser() && isAdmin();
+    }
+
+    // Grade claims / appeals ("revendiquer")
+    match /claims/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() && (existing().studentId == request.auth.uid || isTeacher());
+      allow list: if isSignedIn() && (resource.data.studentId == request.auth.uid || isTeacher());
+
+      allow create: if isValidId(claimId) &&
+        isVerifiedUser() &&
+        isValidClaim(incoming()) &&
+        incoming().keys().hasAll(['id', 'submissionId', 'assignmentId', 'assignmentTitle', 'classId', 'studentId', 'studentName', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'submissionId', 'assignmentId', 'assignmentTitle', 'classId', 'studentId', 'studentName', 'currentGradeOver20', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().id == claimId &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(claimId) &&
+        isVerifiedUser() &&
+        isTeacher() &&
+        isValidClaim(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().submissionId == existing().submissionId &&
+        incoming().studentId == existing().studentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().reviewedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'teacherResponse', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isValidId(claimId) && isVerifiedUser() && isAdmin();
+    }
+
+    // Announcements ("communiqués") — teacher submits pending, Admin validates!
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn() && (existing().status == 'approved' || existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'approved' || resource.data.authorId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(announcementId) &&
+        isVerifiedUser() &&
+        isTeacher() &&
+        isValidAnnouncement(incoming()) &&
+        incoming().keys().hasAll(['id', 'title', 'body', 'authorId', 'authorName', 'authorRole', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'classId', 'classTitle', 'title', 'body', 'authorId', 'authorName', 'authorRole', 'status', 'adminNote', 'reviewedBy', 'createdAt', 'updatedAt']) &&
+        incoming().id == announcementId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().status == 'pending' || (incoming().status == 'approved' && isAdmin()));
+
+      allow update: if isValidId(announcementId) &&
+        isVerifiedUser() &&
+        isAdmin() &&
+        isValidAnnouncement(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().reviewedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isValidId(announcementId) && isVerifiedUser() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // Academic agenda (admin & teachers)
+    match /agendaEvents/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.category in ['course', 'exam', 'homework', 'tp', 'atelier', 'revision', 'conference'];
+
+      allow create: if isValidId(eventId) &&
+        isVerifiedUser() &&
+        isTeacher() &&
+        isValidAgendaEvent(incoming()) &&
+        incoming().keys().hasAll(['id', 'title', 'category', 'subject', 'startIso', 'endIso', 'description', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'title', 'category', 'subject', 'classId', 'startIso', 'endIso', 'description', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        incoming().id == eventId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(eventId) &&
+        isVerifiedUser() &&
+        (isAdmin() || existing().createdBy == request.auth.uid) &&
+        isValidAgendaEvent(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'subject', 'classId', 'startIso', 'endIso', 'description', 'updatedAt']);
+
+      allow delete: if isValidId(eventId) && isVerifiedUser() && (isAdmin() || existing().createdBy == request.auth.uid);
+    }
+
+    // Minimal public user directory (zero PII) for starting direct conversations
+    match /directory/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.uid is string;
+
+      allow create, update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        incoming().uid == userId &&
+        incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80 &&
+        incoming().role is string && incoming().role in ['student', 'teacher', 'admin'] &&
+        (!('photoUrl' in incoming()) || (incoming().photoUrl is string && incoming().photoUrl.size() <= 500)) &&
+        incoming().updatedAt == request.time &&
+        incoming().keys().hasAll(['uid', 'displayName', 'role', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'displayName', 'role', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+    }
+
+    // Private 1-to-1 direct conversations (strictly visible to the two participants)
+    match /conversations/{convId} {
+      allow get: if isValidId(convId) && isSignedIn() && (request.auth.uid in existing().participantIds);
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.participantIds);
+
+      allow create: if isValidId(convId) &&
+        isVerifiedUser() &&
+        incoming().id == convId &&
+        incoming().participantIds is list &&
+        incoming().participantIds.size() == 2 &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().participantIds[0] is string &&
+        incoming().participantIds[1] is string &&
+        incoming().participantAId is string && isValidId(incoming().participantAId) &&
+        incoming().participantBId is string && isValidId(incoming().participantBId) &&
+        incoming().participantAName is string && incoming().participantAName.size() >= 1 && incoming().participantAName.size() <= 80 &&
+        incoming().participantBName is string && incoming().participantBName.size() >= 1 && incoming().participantBName.size() <= 80 &&
+        incoming().participantARole is string && incoming().participantARole in ['student', 'teacher', 'admin'] &&
+        incoming().participantBRole is string && incoming().participantBRole in ['student', 'teacher', 'admin'] &&
+        (!('meetUrl' in incoming()) || (incoming().meetUrl is string && incoming().meetUrl.size() <= 200 && (incoming().meetUrl == '' || incoming().meetUrl.matches('^https://meet\\.google\\.com/.*$')))) &&
+        incoming().lastMessageText is string && incoming().lastMessageText.size() <= 500 &&
+        incoming().lastSenderId is string && isValidId(incoming().lastSenderId) &&
+        incoming().updatedAt == request.time &&
+        incoming().keys().hasAll(['id', 'participantIds', 'participantAId', 'participantAName', 'participantARole', 'participantBId', 'participantBName', 'participantBRole', 'lastMessageText', 'lastSenderId', 'updatedAt']) &&
+        incoming().keys().hasOnly(['id', 'participantIds', 'participantAId', 'participantAName', 'participantARole', 'participantBId', 'participantBName', 'participantBRole', 'meetUrl', 'lastMessageText', 'lastSenderId', 'updatedAt']);
+
+      allow update: if isValidId(convId) &&
+        isVerifiedUser() &&
+        (request.auth.uid in existing().participantIds) &&
+        incoming().id == existing().id &&
+        incoming().participantIds == existing().participantIds &&
+        (!('meetUrl' in incoming()) || (incoming().meetUrl is string && incoming().meetUrl.size() <= 200 && (incoming().meetUrl == '' || incoming().meetUrl.matches('^https://meet\\.google\\.com/.*$')))) &&
+        incoming().lastMessageText is string && incoming().lastMessageText.size() <= 500 &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderId', 'meetUrl', 'updatedAt']);
+
+      allow delete: if isValidId(convId) && isVerifiedUser() && ((request.auth.uid in existing().participantIds) || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isValidId(convId) &&
+          isValidId(messageId) &&
+          isSignedIn() &&
+          (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds);
+        allow list: if isValidId(convId) &&
+          isSignedIn() &&
+          (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds);
+
+        allow create: if isValidId(convId) &&
+          isValidId(messageId) &&
+          isVerifiedUser() &&
+          (request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds) &&
+          incoming().id == messageId &&
+          incoming().conversationId == convId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 80 &&
+          incoming().senderRole is string && incoming().senderRole in ['student', 'teacher', 'admin'] &&
+          incoming().text is string && incoming().text.size() <= 1500 &&
+          (!('attachmentUrl' in incoming()) || (incoming().attachmentUrl is string && incoming().attachmentUrl.size() <= 500)) &&
+          (!('attachmentName' in incoming()) || (incoming().attachmentName is string && incoming().attachmentName.size() <= 160)) &&
+          incoming().sentAt == request.time &&
+          incoming().keys().hasAll(['id', 'conversationId', 'senderId', 'senderName', 'senderRole', 'text', 'sentAt']) &&
+          incoming().keys().hasOnly(['id', 'conversationId', 'senderId', 'senderName', 'senderRole', 'text', 'attachmentUrl', 'attachmentName', 'sentAt']);
+
+        allow update: if false;
+
+        allow delete: if isValidId(convId) &&
+          isValidId(messageId) &&
+          isVerifiedUser() &&
+          (existing().senderId == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}
